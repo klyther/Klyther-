@@ -1,0 +1,175 @@
+# Creating a minimal esports app ZIP with Direct UPI Intent integration (UPI ID: 9335307556@mbk)
+# This will create a zip at /mnt/data/esports_esports_mvp_upi.zip
+import os, json, zipfile, textwrap
+
+base = "/mnt/data/esports_mvp_upi"
+if os.path.exists(base):
+    import shutil
+    shutil.rmtree(base)
+os.makedirs(base)
+
+# Root README
+root_readme = f"""Esports MVP (Direct UPI Intent)
+UPI ID hardcoded: 9335307556@mbk
+
+Contents:
+- frontend/ : React Native (stub) with UPI Intent button (Android).
+- server/   : Node.js Express backend (simple endpoints).
+- admin/    : Minimal admin HTML page.
+- README.md : This file.
+
+This is a fast MVP scaffold for testing. Replace mocked parts and set up real DB/gateways for production.
+"""
+open(os.path.join(base, "README.md"), "w").write(root_readme)
+
+# Frontend (React Native) files
+frontend_dir = os.path.join(base, "frontend")
+os.makedirs(frontend_dir)
+app_js = textwrap.dedent("""\
+import React from 'react';
+import { View, Text, Button, TextInput, Alert, Linking, Platform } from 'react-native';
+
+const UPI_ID = '9335307556@mbk'; // hardcoded as requested
+
+export default function App() {
+  const [txnId, setTxnId] = React.useState('');
+  const [amount, setAmount] = React.useState('10');
+
+  const payWithUpi = async () => {
+    const payUrl = `upi://pay?pa=${UPI_ID}&pn=EsportsApp&tr=TXN${Date.now()}&am=${amount}&cu=INR`;
+    try {
+      const supported = await Linking.canOpenURL(payUrl);
+      if (!supported) {
+        Alert.alert('No UPI app found', 'Please install a UPI app to continue.');
+        return;
+      }
+      await Linking.openURL(payUrl);
+      Alert.alert('UPI Intent opened', 'Complete payment in the UPI app, then paste the transaction ID here to confirm.');
+    } catch (e) {
+      Alert.alert('Error', String(e));
+    }
+  };
+
+  const confirmPayment = async () => {
+    if (!txnId) { Alert.alert('Enter txn id'); return; }
+    // In real app, call backend verify endpoint. Here we simulate success.
+    Alert.alert('Payment confirmed (mock)', `Txn ID: ${txnId}`);
+  };
+
+  return (
+    <View style={{flex:1, justifyContent:'center', padding:20}}>
+      <Text style={{fontSize:20, marginBottom:10}}>Esports MVP - Wallet Topup (UPI Intent)</Text>
+      <Text>Paying to: {UPI_ID}</Text>
+      <TextInput value={amount} onChangeText={setAmount} keyboardType="numeric" style={{borderWidth:1, marginVertical:10, padding:8}} />
+      <Button title="Pay via UPI App" onPress={payWithUpi} />
+      <Text style={{marginTop:20}}>After payment, paste transaction ID from your UPI app:</Text>
+      <TextInput value={txnId} onChangeText={setTxnId} style={{borderWidth:1, marginVertical:10, padding:8}} />
+      <Button title="Confirm Payment (mock verify)" onPress={confirmPayment} />
+    </View>
+  );
+}
+""")
+open(os.path.join(frontend_dir, "App.js"), "w").write(app_js)
+
+frontend_readme = """React Native Frontend (stub)
+- This is a minimal React Native App.js demonstrating Direct UPI Intent linking via Linking.openURL.
+- To run:
+  1. Install Node, Yarn/ npm and React Native CLI or use Expo (needs adjustments).
+  2. Place this App.js into a React Native project's root (replace existing App.js).
+  3. Run on Android device/emulator (UPI Intent works only on Android).
+Note: This is a stub for fast testing — not production-ready.
+"""
+open(os.path.join(frontend_dir, "README.md"), "w").write(frontend_readme)
+
+# Backend (Node.js)
+server_dir = os.path.join(base, "server")
+os.makedirs(server_dir)
+server_js = textwrap.dedent("""\
+const express = require('express');
+const bodyParser = require('body-parser');
+const app = express();
+app.use(bodyParser.json());
+
+let wallet = {}; // simple in-memory wallet: { userId: balance }
+let transactions = []; // simple tx log
+
+app.post('/api/wallet/topup-confirm', (req, res) => {
+  // Expected: { userId, amount, txnId }
+  const { userId, amount, txnId } = req.body;
+  if (!userId || !amount || !txnId) return res.status(400).json({error:'missing fields'});
+  // In production, verify txn with bank/gateway. Here we accept it as mock-confirmed.
+  wallet[userId] = (wallet[userId]||0) + Number(amount);
+  transactions.push({ userId, amount, txnId, time: new Date().toISOString() });
+  res.json({ ok:true, balance: wallet[userId] });
+});
+
+app.get('/api/wallet/:userId', (req,res) => {
+  const b = wallet[req.params.userId]||0;
+  res.json({ userId: req.params.userId, balance: b });
+});
+
+app.get('/api/transactions', (req,res) => {
+  res.json(transactions);
+});
+
+app.listen(4000, ()=> console.log('Server running on http://localhost:4000'));
+""")
+open(os.path.join(server_dir, "server.js"), "w").write(server_js)
+
+server_pkg = {
+  "name": "esports-mvp-server",
+  "version": "1.0.0",
+  "main": "server.js",
+  "scripts": {"start": "node server.js"},
+  "dependencies": {"express": "^4.18.2", "body-parser": "^1.20.2"}
+}
+open(os.path.join(server_dir, "package.json"), "w").write(json.dumps(server_pkg, indent=2))
+
+server_readme = """Backend (Node.js Express - stub)
+- Endpoints:
+  POST /api/wallet/topup-confirm  { userId, amount, txnId }
+  GET  /api/wallet/:userId
+  GET  /api/transactions
+- To run:
+  cd server
+  npm install
+  node server.js
+"""
+open(os.path.join(server_dir, "README.md"), "w").write(server_readme)
+
+# Admin (simple html)
+admin_dir = os.path.join(base, "admin")
+os.makedirs(admin_dir)
+admin_html = textwrap.dedent("""\
+<!doctype html>
+<html>
+  <head><meta charset="utf-8"><title>Admin - Esports MVP</title></head>
+  <body>
+    <h1>Admin - Minimal</h1>
+    <p>View transactions (calls backend /api/transactions)</p>
+    <button onclick="loadTx()">Load Transactions</button>
+    <pre id="out"></pre>
+    <script>
+      async function loadTx(){
+        try{
+          const res = await fetch('http://localhost:4000/api/transactions');
+          const data = await res.json();
+          document.getElementById('out').textContent = JSON.stringify(data, null, 2);
+        }catch(e){ document.getElementById('out').textContent = 'Error: '+e }
+      }
+    </script>
+  </body>
+</html>
+""")
+open(os.path.join(admin_dir, "index.html"), "w").write(admin_html)
+
+# Create zip
+zip_path = "/mnt/data/esports_mvp_upi.zip"
+with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
+    for root, dirs, files in os.walk(base):
+        for f in files:
+            full = os.path.join(root, f)
+            arc = os.path.relpath(full, base)
+            z.write(full, arc)
+
+print("ZIP created:", zip_path)
